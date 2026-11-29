@@ -1,4 +1,5 @@
-﻿import 'dart:async';
+﻿import '../core/responsive.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../services/telemetry_socket.dart';
@@ -123,6 +124,7 @@ class _ClientDashboardState extends State<ClientDashboard> {
     return Scaffold(
       backgroundColor: const Color(0xFF090E1A),
       appBar: AppBar(
+        titleSpacing: Responsive.isCompact(context) ? 8 : 16,
         backgroundColor: const Color(0xFF0F172A),
         elevation: 0,
         title: Row(
@@ -477,3 +479,6 @@ class _ClientDashboardState extends State<ClientDashboard> {
     );
   }
 }
+
+
+

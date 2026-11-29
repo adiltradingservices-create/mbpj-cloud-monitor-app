@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import '../core/responsive.dart';
+import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import 'admin_dashboard.dart';
 import 'client_dashboard.dart';
@@ -43,7 +44,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: Center(
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: BoxConstraints(maxWidth: Responsive.isMobile(context) ? Responsive.width(context) * 0.92 : 420),
           padding: const EdgeInsets.all(28),
           decoration: BoxDecoration(
             color: const Color(0xFF1E293B),
@@ -60,7 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'CCTV • Sound Level • Vibration Telemetry',
+                'Sound Level (dBA) • Vibration (mm/s) Compliance Telemetry',
                 style: TextStyle(color: Colors.white60, fontSize: 12),
               ),
               const SizedBox(height: 24),
@@ -120,3 +121,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
+
+
+

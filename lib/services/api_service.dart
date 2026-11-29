@@ -165,4 +165,26 @@ class ApiService {
     if (res.statusCode != 200) throw Exception('Failed to generate Excel workbook (${res.statusCode})');
     return res.bodyBytes;
   }
+
+  static Future<String> createMagicLink(int siteId, {int hours = 168, String label = 'MBPJ Officer / Client Viewer'}) async {
+    final headers = await _authHeaders();
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/portal/generate'),
+      headers: {...headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'site_id': siteId,
+        'hours': hours,
+        'label': label,
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Failed (${res.statusCode}): ${res.body}');
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    return data['url']?.toString() ?? '';
+  }
 }
+
+
+
+

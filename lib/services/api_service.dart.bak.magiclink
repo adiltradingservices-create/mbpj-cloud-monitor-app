@@ -1,0 +1,168 @@
+﻿import 'dart:convert';
+import 'dart:typed_data';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../core/api_config.dart';
+
+class ApiService {
+  static Future<dynamic> login(String email, String password) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/auth/login'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email, 'password': password}),
+    );
+    final data = jsonDecode(res.body);
+    if (res.statusCode != 200) throw Exception(data['error'] ?? 'Login failed');
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('token', data['token']);
+    await prefs.setString('user', jsonEncode(data['user']));
+    return data;
+  }
+
+  static Future<String?> getToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('token');
+  }
+
+  static Future<dynamic> getSavedUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final str = prefs.getString('user');
+    return str != null ? jsonDecode(str) : null;
+  }
+
+  static Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+  }
+
+  static Future<dynamic> _authHeaders() async {
+    final token = await getToken();
+    return <String, String>{
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+  }
+
+  static Future<List<dynamic>> getSites() async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/client/sites'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to load sites');
+    return jsonDecode(res.body) as List<dynamic>;
+  }
+
+  static Future<dynamic> getAdminOverview() async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/admin/overview'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to load admin overview');
+    return jsonDecode(res.body);
+  }
+
+  static Future<void> createClient(String company, String email, String password) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/admin/clients'),
+      headers: Map<String, String>.from(await _authHeaders()),
+      body: jsonEncode({'company_name': company, 'email': email, 'password': password}),
+    );
+    if (res.statusCode != 200) throw Exception(jsonDecode(res.body)['error'] ?? 'Failed to create client');
+  }
+
+  static Future<void> createSite({
+    int clientId = 1,
+    required String siteName,
+    required String clientName,
+    String contractorName = '',
+    String permitNo = '',
+    String locationAddress = '',
+    double dbDayLimit = 75.0,
+    double dbNightLimit = 65.0,
+    double vibLimit = 5.0,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/admin/sites'),
+      headers: Map<String, String>.from(await _authHeaders()),
+      body: jsonEncode({
+        'client_id': clientId,
+        'site_name': siteName,
+        'client_name': clientName,
+        'contractor_name': contractorName,
+        'mbpj_permit_no': permitNo,
+        'location_address': locationAddress,
+        'db_day_limit': dbDayLimit,
+        'db_night_limit': dbNightLimit,
+        'vib_limit_mms': vibLimit,
+      }),
+    );
+    if (res.statusCode != 200) throw Exception(jsonDecode(res.body)['error'] ?? 'Failed to create site');
+  }
+
+  static Future<void> createDevice({
+    required int siteId,
+    required String type,
+    required String label,
+    required String deviceIp,
+    required int port,
+    int channelNo = 1,
+    String nvrUser = 'admin',
+    String nvrPass = '',
+    String? streamPath,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/admin/devices'),
+      headers: Map<String, String>.from(await _authHeaders()),
+      body: jsonEncode({
+        'site_id': siteId,
+        'device_type': type,
+        'device_label': label,
+        'device_ip': deviceIp,
+        'moxa_tcp_port': port,
+        'channel_no': channelNo,
+        'nvr_user': nvrUser,
+        'nvr_pass': nvrPass,
+        'stream_path': streamPath,
+      }),
+    );
+    if (res.statusCode != 200) throw Exception(jsonDecode(res.body)['error'] ?? 'Failed to add device');
+  }
+
+  static Future<List<dynamic>> getTelemetryHistory(int deviceId) async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/client/telemetry/$deviceId?limit=40'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) return [];
+    return jsonDecode(res.body) as List<dynamic>;
+  }
+
+  static Future<List<dynamic>> getRecordings(String streamPath) async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/client/recordings/$streamPath'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) return [];
+    return jsonDecode(res.body) as List<dynamic>;
+  }
+
+  static Future<dynamic> getSiteReport(int siteId, {int hours = 24, String? date}) async {
+    final query = date != null ? 'date=$date' : 'hours=$hours';
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/reports/site/$siteId?$query'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to load compliance report (${res.statusCode})');
+    return jsonDecode(res.body);
+  }
+
+  static Future<Uint8List> downloadSiteExcel(int siteId, {required String date}) async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/reports/site/$siteId/excel?date=$date'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to generate Excel workbook (${res.statusCode})');
+    return res.bodyBytes;
+  }
+}

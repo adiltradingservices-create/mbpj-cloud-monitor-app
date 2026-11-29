@@ -1,4 +1,7 @@
-﻿import 'dart:async';
+﻿import 'package:share_plus/share_plus.dart';
+import '../core/responsive.dart';
+import '../features/admin/site_customizer_dialog.dart';
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
@@ -11,7 +14,6 @@ import '../features/admin/provisioning_dialogs.dart';
 import '../services/api_service.dart';
 import '../services/mbpj_pdf_report.dart';
 import '../services/telemetry_socket.dart';
-import '../widgets/cctv_player_widget.dart';
 import '../widgets/db_gauge_widget.dart';
 
 class SiteDetailScreen extends StatefulWidget {
@@ -31,6 +33,7 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
   bool _isAdmin = false;
   bool _exportingPdf = false;
   bool _exportingExcel = false;
+  bool _sharingMagicLink = false;
   DateTime _selectedReportDate = DateTime.now();
 
   final Map<int, double> _liveValues = {};
@@ -208,6 +211,36 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
     }
   }
 
+  
+  Future<void> _handleShareMagicLink() async {
+    if (_sharingMagicLink) return;
+    setState(() => _sharingMagicLink = true);
+    try {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Generating 7-day read-only client portal link...')),
+      );
+      final siteId = (_site['id'] as num).toInt();
+      final siteName = (_site['site_name'] ?? 'MBPJ Site').toString();
+      final url = await ApiService.createMagicLink(siteId);
+      if (url.isEmpty) throw Exception('Server returned empty portal URL');
+
+      await SharePlus.instance.share(
+        ShareParams(
+          text: '📊 *MBPJ Live Compliance Portal - $siteName*\n'
+              'View live Sound (dBA) & Vibration (mm/s) gauges and download 24h CSV reports (valid for 7 days):\n'
+              '$url',
+          subject: 'MBPJ Compliance Portal - $siteName',
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Magic link error: $e'), backgroundColor: Colors.redAccent),
+      );
+    } finally {
+      if (mounted) setState(() => _sharingMagicLink = false);
+    }
+  }
   Future<void> _handleExportPdf() async {
     setState(() => _exportingPdf = true);
     try {
@@ -405,7 +438,7 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
               if (address.isNotEmpty) _infoItem(Icons.pin_drop, 'Location', address),
             ],
           ),
-          if (devices.isNotEmpty) ...[
+          if (meters.isNotEmpty) ...[
             Divider(color: Colors.white.withValues(alpha: 0.08), height: 22),
             Wrap(
               spacing: 8,
@@ -484,8 +517,8 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
     final videoAndEventsPanel = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_activeVideoUrl != null) ...[
-          CctvPlayerWidget(streamUrl: _activeVideoUrl!, title: _activeVideoTitle),
+        if (false) ...[
+          const SizedBox.shrink(),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -507,7 +540,7 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
           ),
           const SizedBox(height: 16),
         ],
-        Container(
+        if (false) Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: const Color(0xFF161F30),
@@ -642,24 +675,41 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (meters.isNotEmpty)
-          Row(
-            children: meters.map((m) {
-              final bool isSound = m['device_type'] == 'sound_meter';
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: TelemetryGaugeWidget(
-                    label: m['device_label'],
-                    value: _liveValues[m['id']] ?? 0.0,
-                    limit: isSound ? activeSoundLimit : vibLimit,
-                    maxScale: isSound ? 120.0 : 20.0,
-                    unit: isSound ? 'dBA' : 'mm/s',
-                    isOnline: _onlineStatus[m['id']] ?? false,
-                  ),
+          Responsive.isCompact(context)
+              ? Column(
+                  children: meters.map((m) {
+                    final bool isSound = m['device_type'] == 'sound_meter';
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TelemetryGaugeWidget(
+                        label: m['device_label'],
+                        value: _liveValues[m['id']] ?? 0.0,
+                        limit: isSound ? activeSoundLimit : vibLimit,
+                        maxScale: isSound ? 120.0 : 20.0,
+                        unit: isSound ? 'dBA' : 'mm/s',
+                        isOnline: _onlineStatus[m['id']] ?? false,
+                      ),
+                    );
+                  }).toList(),
+                )
+              : Row(
+                  children: meters.map((m) {
+                    final bool isSound = m['device_type'] == 'sound_meter';
+                    return Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: TelemetryGaugeWidget(
+                          label: m['device_label'],
+                          value: _liveValues[m['id']] ?? 0.0,
+                          limit: isSound ? activeSoundLimit : vibLimit,
+                          maxScale: isSound ? 120.0 : 20.0,
+                          unit: isSound ? 'dBA' : 'mm/s',
+                          isOnline: _onlineStatus[m['id']] ?? false,
+                        ),
+                      ),
+                    );
+                  }).toList(),
                 ),
-              );
-            }).toList(),
-          ),
         const SizedBox(height: 14),
         _buildLiveChartCard(
           title: 'Real-Time Sound Level Trend (dBA)',
@@ -699,68 +749,100 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
           ],
         ),
         actions: [
-          IconButton(tooltip: 'Refresh Site', icon: const Icon(Icons.refresh), onPressed: _reloadSite),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                backgroundColor: const Color(0xFF1E293B),
-                side: const BorderSide(color: Color(0xFF334155)),
-              ),
-              icon: const Icon(Icons.calendar_month, size: 16, color: Color(0xFF2DD4BF)),
-              label: Text(_displayDate(_selectedReportDate)),
+          if (Responsive.isCompact(context)) ...[
+            IconButton(
+              tooltip: 'Customize & Cloud',
+              icon: const Icon(Icons.tune, color: Colors.tealAccent, size: 20),
+              onPressed: () async {
+                final changed = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => SiteCustomizerDialog(site: _site),
+                );
+                if (changed == true) _reloadSite();
+              },
+            ),
+            IconButton(
+              tooltip: 'Refresh Site',
+              icon: const Icon(Icons.refresh, size: 20),
+              onPressed: _reloadSite,
+            ),
+            IconButton(
+              tooltip: 'Report Date',
+              icon: const Icon(Icons.calendar_month, color: Color(0xFF2DD4BF), size: 20),
               onPressed: _pickReportDate,
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0D9488),
-                foregroundColor: Colors.white,
-              ),
-              icon: _exportingPdf
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.picture_as_pdf, size: 16),
-              label: Text(_exportingPdf ? 'Generating...' : 'Export MBPJ PDF'),
-              onPressed: _exportingPdf ? null : _handleExportPdf,
+            PopupMenuButton<String>(
+              tooltip: 'Export Reports',
+              icon: const Icon(Icons.more_vert),
+              onSelected: (val) {
+                if (val == 'pdf' && !_exportingPdf) _handleExportPdf();
+                if (val == 'xlsx' && !_exportingExcel) _handleExportExcel();
+                if (val == 'magic_link' && !_sharingMagicLink) _handleShareMagicLink();
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'pdf', child: Row(children: [Icon(Icons.picture_as_pdf, size: 18, color: Colors.tealAccent), SizedBox(width: 8), Text('Export MBPJ PDF')])),
+                PopupMenuItem(value: 'xlsx', child: Row(children: [Icon(Icons.table_view, size: 18, color: Colors.greenAccent), SizedBox(width: 8), Text('Export Excel (.xlsx)')])),
+                PopupMenuItem(value: 'magic_link', child: Row(children: [Icon(Icons.link, size: 18, color: Colors.cyanAccent), SizedBox(width: 8), Text('Share Client Magic Link')])),
+              ],
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF15803D),
-                foregroundColor: Colors.white,
-              ),
-              icon: _exportingExcel
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.table_view, size: 16),
-              label: Text(_exportingExcel ? 'Exporting...' : 'Export Excel (.xlsx)'),
-              onPressed: _exportingExcel ? null : _handleExportExcel,
-            ),
-          ),
-          if (_isAdmin)
+          ] else ...[
             Padding(
-              padding: const EdgeInsets.only(right: 16, top: 8, bottom: 8, left: 4),
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF38BDF8),
-                  side: const BorderSide(color: Color(0xFF38BDF8)),
-                ),
-                icon: const Icon(Icons.add_link, size: 16),
-                label: const Text('Add Device'),
+              padding: const EdgeInsets.only(right: 8, top: 8, bottom: 8),
+              child: FilledButton.tonalIcon(
+                icon: const Icon(Icons.tune, size: 16),
+                label: const Text('Customize & Cloud'),
                 onPressed: () async {
-                  final ok = await showAddDeviceDialog(
-                    context,
-                    siteId: _site['id'],
-                    siteName: _site['site_name'] ?? '',
+                  final changed = await showDialog<bool>(
+                    context: context,
+                    builder: (_) => SiteCustomizerDialog(site: _site),
                   );
-                  if (ok == true) _reloadSite();
+                  if (changed == true) _reloadSite();
                 },
               ),
             ),
+            IconButton(tooltip: 'Refresh Site', icon: const Icon(Icons.refresh), onPressed: _reloadSite),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: const Color(0xFF1E293B),
+                  side: const BorderSide(color: Color(0xFF334155)),
+                ),
+                icon: const Icon(Icons.calendar_month, size: 16, color: Color(0xFF2DD4BF)),
+                label: Text(_displayDate(_selectedReportDate)),
+                onPressed: _pickReportDate,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0D9488),
+                  foregroundColor: Colors.white,
+                ),
+                icon: _exportingPdf
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.picture_as_pdf, size: 16),
+                label: Text(_exportingPdf ? 'Generating...' : 'Export MBPJ PDF'),
+                onPressed: _exportingPdf ? null : _handleExportPdf,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF15803D),
+                  foregroundColor: Colors.white,
+                ),
+                icon: _exportingExcel
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.table_view, size: 16),
+                label: Text(_exportingExcel ? 'Exporting...' : 'Export Excel (.xlsx)'),
+                onPressed: _exportingExcel ? null : _handleExportExcel,
+              ),
+            ),
+          ],
         ],
       ),
       body: SingleChildScrollView(
@@ -949,4 +1031,13 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
     );
   }
 }
+
+
+
+
+
+
+
+
+
 

@@ -1,4 +1,6 @@
-﻿import 'dart:async';
+﻿import '../features/admin/client_site_manager_dialog.dart';
+import '../core/responsive.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../features/admin/provisioning_dialogs.dart';
 import '../services/api_service.dart';
@@ -129,6 +131,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     return Scaffold(
       backgroundColor: const Color(0xFF090E1A),
       appBar: AppBar(
+        titleSpacing: Responsive.isCompact(context) ? 8 : 16,
         backgroundColor: const Color(0xFF0F172A),
         elevation: 0,
         title: Row(
@@ -143,66 +146,40 @@ class _AdminDashboardState extends State<AdminDashboard> {
               child: const Icon(Icons.admin_panel_settings, color: Color(0xFF2DD4BF), size: 20),
             ),
             const SizedBox(width: 12),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Admin Command Center', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                Text('Multi-Site Provisioning & Live Compliance Telemetry (UTC+8)', style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
-              ],
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Admin Command Center',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    'Multi-Site Provisioning & Live Telemetry (UTC+8)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
         actions: [
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: isNightSchedule ? const Color(0xFF312E81) : const Color(0xFF064E3B),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: isNightSchedule ? const Color(0xFF818CF8) : const Color(0xFF34D399)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(isNightSchedule ? Icons.nights_stay : Icons.wb_sunny, size: 13, color: Colors.white),
-                const SizedBox(width: 5),
-                Text(
-                  isNightSchedule ? 'NIGHT MODE' : 'DAY MODE',
-                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
+          IconButton(
+            tooltip: 'Manage Clients & Sites',
+            icon: const Icon(Icons.hub, color: Color(0xFF2DD4BF)),
+            onPressed: () async {
+              final changed = await showClientSiteManagerDialog(context);
+              if (changed == true) _initData();
+            },
           ),
-          IconButton(tooltip: 'Refresh Overview', icon: const Icon(Icons.refresh), onPressed: _initData),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF38BDF8),
-                side: const BorderSide(color: Color(0xFF38BDF8)),
-              ),
-              icon: const Icon(Icons.person_add, size: 16),
-              label: const Text('New Client'),
-              onPressed: () async {
-                final ok = await showCreateClientDialog(context);
-                if (ok == true) _initData();
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0D9488),
-                foregroundColor: Colors.white,
-              ),
-              icon: const Icon(Icons.add_business, size: 16),
-              label: const Text('New Site'),
-              onPressed: () async {
-                final ok = await showAddSiteDialog(context);
-                if (ok == true) _initData();
-              },
-            ),
+          IconButton(
+            tooltip: 'Refresh Overview',
+            icon: const Icon(Icons.refresh),
+            onPressed: _initData,
           ),
           IconButton(
             tooltip: 'Logout',
@@ -215,7 +192,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
               );
             },
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
         ],
       ),
       body: _loading
@@ -228,6 +205,71 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: isNightSchedule ? const Color(0xFF312E81) : const Color(0xFF064E3B),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: isNightSchedule ? const Color(0xFF818CF8) : const Color(0xFF34D399),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(isNightSchedule ? Icons.nights_stay : Icons.wb_sunny, size: 13, color: Colors.white),
+                              const SizedBox(width: 5),
+                              Text(
+                                isNightSchedule ? 'NIGHT MODE' : 'DAY MODE',
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF38BDF8),
+                            side: const BorderSide(color: Color(0xFF38BDF8)),
+                          ),
+                          icon: const Icon(Icons.person_add, size: 16),
+                          label: const Text('+ Client'),
+                          onPressed: () async {
+                            final ok = await showCreateClientDialog(context);
+                            if (ok == true) _initData();
+                          },
+                        ),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0D9488),
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.add_business, size: 16),
+                          label: const Text('+ Site'),
+                          onPressed: () async {
+                            final ok = await showAddSiteDialog(context);
+                            if (ok == true) _initData();
+                          },
+                        ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF2DD4BF),
+                            side: const BorderSide(color: Color(0xFF2DD4BF)),
+                          ),
+                          icon: const Icon(Icons.edit_note, size: 17),
+                          label: const Text('Manage & Link'),
+                          onPressed: () async {
+                            final changed = await showClientSiteManagerDialog(context);
+                            if (changed == true) _initData();
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
                     Wrap(
                       spacing: 12,
                       runSpacing: 12,
@@ -529,4 +571,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 }
+
+
+
+
+
+
+
 

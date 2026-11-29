@@ -36,12 +36,12 @@ class TelemetryGaugeWidget extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: exceeded && isOnline ? Colors.redAccent.withOpacity(0.6) : Colors.white10,
+          color: exceeded && isOnline ? Colors.redAccent.withValues(alpha: 0.6) : Colors.white10,
           width: 1.5,
         ),
         boxShadow: [
           BoxShadow(
-            color: statusColor.withOpacity(0.12),
+            color: statusColor.withValues(alpha: 0.12),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -70,7 +70,7 @@ class TelemetryGaugeWidget extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.15),
+                  color: statusColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(

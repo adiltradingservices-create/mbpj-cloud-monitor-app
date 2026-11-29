@@ -108,7 +108,7 @@ Future<bool?> showAddSiteDialog(BuildContext context, {List<dynamic> clients = c
                 children: [
                   if (clients.isNotEmpty) ...[
                     DropdownButtonFormField<int>(
-                      value: clients.any((c) => c['id'] == selectedClientId) ? selectedClientId : clients.first['id'],
+                      initialValue: clients.any((c) => c['id'] == selectedClientId) ? selectedClientId : clients.first['id'],
                       dropdownColor: const Color(0xFF0F172A),
                       style: const TextStyle(color: Colors.white, fontSize: 13),
                       decoration: InputDecoration(
@@ -255,7 +255,6 @@ Future<bool?> showAddDeviceDialog(BuildContext context, {required int siteId, re
                     segments: const [
                       ButtonSegment(value: 'sound_meter', label: Text('Sound Meter'), icon: Icon(Icons.graphic_eq, size: 16)),
                       ButtonSegment(value: 'vibration_meter', label: Text('Vibration'), icon: Icon(Icons.vibration, size: 16)),
-                      ButtonSegment(value: 'cctv_camera', label: Text('Dahua NVR'), icon: Icon(Icons.videocam, size: 16)),
                     ],
                     selected: {deviceType},
                     onSelectionChanged: (sel) {
@@ -399,3 +398,6 @@ Widget _input(
     ),
   );
 }
+
+
+
