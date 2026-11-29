@@ -269,4 +269,38 @@ class ApiService {
     if (res.statusCode != 200) throw Exception(data['error'] ?? 'Failed to inject test packet');
     return data;
   }
+
+  static Future<dynamic> registerClient({
+    required String companyName,
+    required String email,
+    required String password,
+    String? phone,
+    String? permitNo,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/auth/register'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'company_name': companyName,
+        'email': email,
+        'password': password,
+        'phone': phone,
+        'permit_no': permitNo,
+      }),
+    );
+    final data = jsonDecode(res.body);
+    if (res.statusCode != 200) throw Exception(data['error'] ?? 'Registration failed');
+    return data;
+  }
+
+  static Future<dynamic> requestPasswordReset(String email) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/auth/forgot-password'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email}),
+    );
+    final data = jsonDecode(res.body);
+    if (res.statusCode != 200) throw Exception(data['error'] ?? 'Reset request failed');
+    return data;
+  }
 }
