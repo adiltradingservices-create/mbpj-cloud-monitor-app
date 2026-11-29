@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -183,8 +183,90 @@ class ApiService {
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     return data['url']?.toString() ?? '';
   }
+
+  static Future<dynamic> getManageDevices() async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/manage/devices'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to load devices (${res.statusCode})');
+    return jsonDecode(res.body);
+  }
+
+  static Future<void> linkManageDevice({
+    int? siteId,
+    String? newSiteName,
+    required String deviceLabel,
+    required String deviceType,
+    int? moxaTcpPort,
+    String? rtspUrl,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/manage/devices'),
+      headers: Map<String, String>.from(await _authHeaders()),
+      body: jsonEncode({
+        'site_id': siteId,
+        'new_site_name': newSiteName,
+        'device_label': deviceLabel,
+        'device_type': deviceType,
+        'moxa_tcp_port': moxaTcpPort,
+        'rtsp_url': rtspUrl,
+      }),
+    );
+    final data = jsonDecode(res.body);
+    if (res.statusCode != 200) throw Exception(data['error'] ?? 'Failed to link device');
+  }
+
+  static Future<void> updateManageDevice(
+    int deviceId, {
+    int? siteId,
+    String? deviceLabel,
+    String? deviceType,
+    int? moxaTcpPort,
+    String? rtspUrl,
+  }) async {
+    final res = await http.put(
+      Uri.parse('${ApiConfig.baseUrl}/manage/devices/$deviceId'),
+      headers: Map<String, String>.from(await _authHeaders()),
+      body: jsonEncode({
+        'site_id': siteId,
+        'device_label': deviceLabel,
+        'device_type': deviceType,
+        'moxa_tcp_port': moxaTcpPort,
+        'rtsp_url': rtspUrl,
+      }),
+    );
+    final data = jsonDecode(res.body);
+    if (res.statusCode != 200) throw Exception(data['error'] ?? 'Failed to update device');
+  }
+
+  static Future<void> deleteManageDevice(int deviceId) async {
+    final res = await http.delete(
+      Uri.parse('${ApiConfig.baseUrl}/manage/devices/$deviceId'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to unlink device');
+  }
+
+  static Future<dynamic> troubleshootDevice(int deviceId) async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/manage/devices/$deviceId/troubleshoot'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to run diagnostics');
+    return jsonDecode(res.body);
+  }
+
+  static Future<dynamic> injectTestPacket(int deviceId, {double? value}) async {
+    final bodyMap = <String, dynamic>{};
+    if (value != null) bodyMap['value'] = value;
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/manage/devices/$deviceId/test-packet'),
+      headers: Map<String, String>.from(await _authHeaders()),
+      body: jsonEncode(bodyMap),
+    );
+    final data = jsonDecode(res.body);
+    if (res.statusCode != 200) throw Exception(data['error'] ?? 'Failed to inject test packet');
+    return data;
+  }
 }
-
-
-
-

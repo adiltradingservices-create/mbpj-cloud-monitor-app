@@ -1,4 +1,5 @@
-﻿import '../features/admin/client_site_manager_dialog.dart';
+import '../features/admin/device_manager_screen.dart';
+import '../features/admin/client_site_manager_dialog.dart';
 import '../core/responsive.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -102,18 +103,13 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
     int totalSensors = 0;
     int onlineSensors = 0;
-    int totalCameras = 0;
     int activeBreaches = _siteBreach.values.where((b) => b).length;
 
     for (var s in _sites) {
       final devs = (s['devices'] as List<dynamic>? ?? []);
       for (var d in devs) {
-        if (d['device_type'] == 'cctv_camera') {
-          totalCameras++;
-        } else {
-          totalSensors++;
-          if (_deviceOnline[d['id']] == true) onlineSensors++;
-        }
+        totalSensors++;
+        if (_deviceOnline[d['id']] == true) onlineSensors++;
       }
     }
 
@@ -143,7 +139,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFF2DD4BF).withValues(alpha: 0.5)),
               ),
-              child: const Icon(Icons.admin_panel_settings, color: Color(0xFF2DD4BF), size: 20),
+              child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/images/app_logo.png', width: 26, height: 26, fit: BoxFit.cover)),
             ),
             const SizedBox(width: 12),
             const Expanded(
@@ -168,6 +164,17 @@ class _AdminDashboardState extends State<AdminDashboard> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Devices & Moxa Troubleshooter',
+            icon: const Icon(Icons.router, color: Colors.cyanAccent),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const DeviceManagerScreen()),
+              );
+              _initData();
+            },
+          ),
           IconButton(
             tooltip: 'Manage Clients & Sites',
             icon: const Icon(Icons.hub, color: Color(0xFF2DD4BF)),
@@ -274,11 +281,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       spacing: 12,
                       runSpacing: 12,
                       children: [
-                        _fleetKpi('Active Sites', '${_sites.length}', Icons.domain, const Color(0xFF2DD4BF)),
+                        _fleetKpi('Active Sites', '${_sites.length}', Icons.domain, const Color(0xFF38BDF8)),
                         if (_clients.isNotEmpty)
                           _fleetKpi('Client Accounts', '${_clients.length}', Icons.corporate_fare, const Color(0xFFA78BFA)),
                         _fleetKpi('Sensors Online', '$onlineSensors / $totalSensors', Icons.sensors, const Color(0xFF34D399)),
-                        _fleetKpi('CCTV Streams', '$totalCameras', Icons.videocam, const Color(0xFF38BDF8)),
                         _fleetKpi(
                           'Active Breaches',
                           '$activeBreaches',
