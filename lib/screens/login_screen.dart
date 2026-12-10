@@ -321,13 +321,13 @@ return Scaffold(
                 ],
               ),
               child: isWide
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(flex: 5, child: _buildBrandPanel()),
-                        Expanded(flex: 6, child: _buildAuthFormPanel()),
-                      ],
-                    )
+    ? Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(flex: 5, child: _buildBrandPanel()),
+          Expanded(flex: 6, child: _buildAuthFormPanel()),
+        ],
+      )
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [

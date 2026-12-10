@@ -147,8 +147,8 @@ class ApiService {
     return jsonDecode(res.body) as List<dynamic>;
   }
 
-  static Future<dynamic> getSiteReport(int siteId, {int hours = 24, String? date}) async {
-    final query = date != null ? 'date=$date' : 'hours=$hours';
+  static Future<dynamic> getSiteReport(int siteId, {int hours = 24, String? date, String type = 'all'}) async {
+    final query = date != null ? 'date=$date&type=$type' : 'hours=$hours&type=$type';
     final res = await http.get(
       Uri.parse('${ApiConfig.baseUrl}/reports/site/$siteId?$query'),
       headers: Map<String, String>.from(await _authHeaders()),
@@ -157,13 +157,68 @@ class ApiService {
     return jsonDecode(res.body);
   }
 
-  static Future<Uint8List> downloadSiteExcel(int siteId, {required String date}) async {
+  static Future<Uint8List> downloadSiteExcel(
+    int siteId, {
+    required String date,
+    String type = 'all',
+  }) async {
     final res = await http.get(
-      Uri.parse('${ApiConfig.baseUrl}/reports/site/$siteId/excel?date=$date'),
+      Uri.parse('${ApiConfig.baseUrl}/reports/site/$siteId/excel?date=$date&type=$type'),
       headers: Map<String, String>.from(await _authHeaders()),
     );
     if (res.statusCode != 200) throw Exception('Failed to generate Excel workbook (${res.statusCode})');
     return res.bodyBytes;
+  }
+
+  static Future<Map<String, dynamic>> getSiteRangeReport(
+    int siteId, {
+    required String startDate,
+    required String endDate,
+    String type = 'all',
+  }) async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/reports/site/$siteId/range?start_date=$startDate&end_date=$endDate&type=$type'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to load multi-day report (${res.statusCode})');
+    return Map<String, dynamic>.from(jsonDecode(res.body));
+  }
+
+  static Future<Uint8List> downloadSiteRangeExcel(
+    int siteId, {
+    required String startDate,
+    required String endDate,
+    String type = 'all',
+  }) async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/reports/site/$siteId/range/excel?start_date=$startDate&end_date=$endDate&type=$type'),
+      headers: Map<String, String>.from(await _authHeaders()),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to generate multi-day Excel (${res.statusCode})');
+    return res.bodyBytes;
+  }
+
+  static Future<Map<String, dynamic>> updateDeviceCalibration(
+    int deviceId, {
+    String? serialNumber,
+    String? calibrationCertNo,
+    String? calibrationExpiry,
+  }) async {
+    final headers = await _authHeaders();
+    final res = await http.put(
+      Uri.parse('${ApiConfig.baseUrl}/manage/devices/$deviceId/calibration'),
+      headers: {...headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'serial_number': serialNumber ?? '',
+        'calibration_cert_no': calibrationCertNo ?? '',
+        'calibration_expiry': calibrationExpiry ?? '',
+      }),
+    );
+    final decoded = jsonDecode(res.body);
+    if (res.statusCode != 200) {
+      throw Exception(decoded['error'] ?? 'Calibration update failed (${res.statusCode})');
+    }
+    return Map<String, dynamic>.from(decoded);
   }
 
   static Future<String> createMagicLink(int siteId, {int hours = 168, String label = 'MBPJ Officer / Client Viewer'}) async {

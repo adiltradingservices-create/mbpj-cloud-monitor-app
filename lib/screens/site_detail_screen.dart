@@ -1,4 +1,4 @@
-﻿import 'package:share_plus/share_plus.dart';
+import 'package:share_plus/share_plus.dart';
 import '../core/responsive.dart';
 import '../features/admin/site_customizer_dialog.dart';
 import 'dart:async';
@@ -10,7 +10,6 @@ import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import '../core/api_config.dart';
-import '../features/admin/provisioning_dialogs.dart';
 import '../services/api_service.dart';
 import '../services/mbpj_pdf_report.dart';
 import '../services/telemetry_socket.dart';
@@ -186,11 +185,295 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
     return '$d/$m/${dt.year}';
   }
 
+  Future<void> _openCalibrationDialog() async {
+    final meters = (_site['devices'] as List<dynamic>? ?? [])
+        .where((d) => d['device_type'] == 'sound_meter' || d['device_type'] == 'vibration_meter')
+        .map((d) => Map<String, dynamic>.from(d))
+        .toList();
+
+    if (meters.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No sound or vibration meters configured for this site.')),
+      );
+      return;
+    }
+
+    int selectedIdx = 0;
+    final snCtrl = TextEditingController(text: (meters[0]['serial_number'] ?? '').toString());
+    final certCtrl = TextEditingController(text: (meters[0]['calibration_cert_no'] ?? '').toString());
+    String expDate = (meters[0]['calibration_expiry'] ?? '').toString();
+    if (expDate.length >= 10) expDate = expDate.substring(0, 10);
+    bool saving = false;
+
+    void loadMeter(int idx) {
+      selectedIdx = idx;
+      snCtrl.text = (meters[idx]['serial_number'] ?? '').toString();
+      certCtrl.text = (meters[idx]['calibration_cert_no'] ?? '').toString();
+      final raw = (meters[idx]['calibration_expiry'] ?? '').toString();
+      expDate = raw.length >= 10 ? raw.substring(0, 10) : '';
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          backgroundColor: const Color(0xFF111827),
+          title: const Row(
+            children: [
+              Icon(Icons.verified_outlined, color: Color(0xFF2DD4BF)),
+              SizedBox(width: 8),
+              Text('Sensor Calibration & Audit Info', style: TextStyle(color: Colors.white, fontSize: 17)),
+            ],
+          ),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DropdownButtonFormField<int>(
+                  initialValue: selectedIdx,
+                  dropdownColor: const Color(0xFF1E293B),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'Select Meter',
+                    labelStyle: TextStyle(color: Colors.white70),
+                    border: OutlineInputBorder(),
+                  ),
+                  items: List.generate(meters.length, (i) {
+                    final m = meters[i];
+                    return DropdownMenuItem(
+                      value: i,
+                      child: Text('${m['device_label']} (Port ${m['moxa_tcp_port']})'),
+                    );
+                  }),
+                  onChanged: (v) {
+                    if (v != null) setDlgState(() => loadMeter(v));
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: snCtrl,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'Meter Serial Number (S/N)',
+                    hintText: 'e.g. SL-801-2026-0492',
+                    labelStyle: TextStyle(color: Colors.white70),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: certCtrl,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'SAMM / ISO Calibration Certificate No.',
+                    hintText: 'e.g. SAMM-CAL-2026-8841',
+                    labelStyle: TextStyle(color: Colors.white70),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.event_available, color: Color(0xFF2DD4BF)),
+                  label: Text(
+                    expDate.isEmpty ? 'Select Calibration Expiry Date' : 'Valid Until: $expDate',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  onPressed: () async {
+                    final initial = DateTime.tryParse(expDate) ?? DateTime.now().add(const Duration(days: 365));
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: initial,
+                      firstDate: DateTime(2024, 1, 1),
+                      lastDate: DateTime(2035, 12, 31),
+                    );
+                    if (picked != null) {
+                      setDlgState(() => expDate = _isoDate(picked));
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+              icon: saving
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.save, size: 16),
+              label: Text(saving ? 'Saving...' : 'Save & Log Audit'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setDlgState(() => saving = true);
+                      try {
+                        final devId = (meters[selectedIdx]['id'] as num).toInt();
+                        await ApiService.updateDeviceCalibration(
+                          devId,
+                          serialNumber: snCtrl.text,
+                          calibrationCertNo: certCtrl.text,
+                          calibrationExpiry: expDate,
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _reloadSite();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Calibration certificate updated & recorded in audit log.'),
+                              backgroundColor: Color(0xFF0D9488),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDlgState(() => saving = false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Save error: $e'), backgroundColor: Colors.redAccent),
+                          );
+                        }
+                      }
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMultiDayReportDialog() async {
+    DateTimeRange range = DateTimeRange(
+      start: DateTime.now().subtract(const Duration(days: 6)),
+      end: DateTime.now(),
+    );
+    String scope = 'all';
+    bool busy = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          backgroundColor: const Color(0xFF111827),
+          title: const Row(
+            children: [
+              Icon(Icons.date_range, color: Color(0xFF38BDF8)),
+              SizedBox(width: 8),
+              Text('Multi-Day Compliance Roll-Up', style: TextStyle(color: Colors.white, fontSize: 17)),
+            ],
+          ),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.calendar_month, color: Color(0xFF38BDF8)),
+                  label: Text(
+                    '${_isoDate(range.start)}  →  ${_isoDate(range.end)} (${range.duration.inDays + 1} days)',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  onPressed: () async {
+                    final picked = await showDateRangePicker(
+                      context: ctx,
+                      firstDate: DateTime.now().subtract(const Duration(days: 30)),
+                      lastDate: DateTime.now(),
+                      initialDateRange: range,
+                    );
+                    if (picked != null) setDlg(() => range = picked);
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: scope,
+                  dropdownColor: const Color(0xFF1E293B),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'Sensor Scope',
+                    labelStyle: TextStyle(color: Colors.white70),
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'all', child: Text('Combined (Sound + Vibration)')),
+                    DropdownMenuItem(value: 'sound', child: Text('Sound Level Meter Only (dBA)')),
+                    DropdownMenuItem(value: 'vibration', child: Text('Vibration Meter Only (mm/s)')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDlg(() => scope = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: busy ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0D9488), foregroundColor: Colors.white),
+              icon: const Icon(Icons.picture_as_pdf, size: 16),
+              label: const Text('PDF Roll-Up'),
+              onPressed: busy ? null : () async {
+                setDlg(() => busy = true);
+                try {
+                  final data = await ApiService.getSiteRangeReport(
+                    _site['id'],
+                    startDate: _isoDate(range.start),
+                    endDate: _isoDate(range.end),
+                    type: scope,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  await MbpjPdfReportService.exportAndPreviewRange(data);
+                } catch (e) {
+                  setDlg(() => busy = false);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Multi-day PDF error: $e'), backgroundColor: Colors.redAccent));
+                  }
+                }
+              },
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF15803D), foregroundColor: Colors.white),
+              icon: const Icon(Icons.table_view, size: 16),
+              label: const Text('Excel Roll-Up'),
+              onPressed: busy ? null : () async {
+                setDlg(() => busy = true);
+                try {
+                  final sIso = _isoDate(range.start);
+                  final eIso = _isoDate(range.end);
+                  final bytes = await ApiService.downloadSiteRangeExcel(
+                    _site['id'],
+                    startDate: sIso,
+                    endDate: eIso,
+                    type: scope,
+                  );
+                  final dir = await getApplicationDocumentsDirectory();
+                  final safeName = (_site['site_name'] ?? 'Site').toString().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+                  final file = File('${dir.path}${Platform.pathSeparator}${safeName}_Range_${sIso}_to_$eIso.xlsx');
+                  await file.writeAsBytes(bytes, flush: true);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  await OpenFilex.open(file.path);
+                } catch (e) {
+                  setDlg(() => busy = false);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Multi-day Excel error: $e'), backgroundColor: Colors.redAccent));
+                  }
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _pickReportDate() async {
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedReportDate,
-      firstDate: DateTime(2025, 1, 1),
+      firstDate: DateTime.now().subtract(const Duration(days: 30)),
       lastDate: DateTime.now(),
       builder: (context, child) {
         return Theme(
@@ -241,14 +524,23 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
       if (mounted) setState(() => _sharingMagicLink = false);
     }
   }
-  Future<void> _handleExportPdf() async {
+  Future<void> _handleExportPdf({String reportType = 'all'}) async {
     setState(() => _exportingPdf = true);
     try {
-      final report = await ApiService.getSiteReport(
-        _site['id'],
-        date: _isoDate(_selectedReportDate),
+      final report = Map<String, dynamic>.from(
+        await ApiService.getSiteReport(
+          _site['id'],
+          date: _isoDate(_selectedReportDate),
+          type: reportType,
+        ),
       );
-      await MbpjPdfReportService.exportAndPreview(Map<String, dynamic>.from(report));
+      report['report_scope'] = reportType;
+      if (reportType == 'sound') {
+        report['vib_series'] = <dynamic>[];
+      } else if (reportType == 'vibration') {
+        report['sound_series'] = <dynamic>[];
+      }
+      await MbpjPdfReportService.exportAndPreview(report);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -260,14 +552,23 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
     }
   }
 
-  Future<void> _handleExportExcel() async {
+  Future<void> _handleExportExcel({String reportType = 'all'}) async {
     setState(() => _exportingExcel = true);
     try {
       final iso = _isoDate(_selectedReportDate);
-      final bytes = await ApiService.downloadSiteExcel(_site['id'], date: iso);
+      final bytes = await ApiService.downloadSiteExcel(
+        _site['id'],
+        date: iso,
+        type: reportType,
+      );
       final dir = await getApplicationDocumentsDirectory();
       final safeName = (_site['site_name'] ?? 'Site').toString().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-      final file = File('${dir.path}${Platform.pathSeparator}${safeName}_Sound_Report_$iso.xlsx');
+      final tag = reportType == 'sound'
+          ? 'Sound_Report'
+          : reportType == 'vibration'
+            ? 'Vibration_Report'
+            : 'Full_Compliance_Report';
+      final file = File('${dir.path}${Platform.pathSeparator}${safeName}_${tag}_$iso.xlsx');
       await file.writeAsBytes(bytes, flush: true);
       await OpenFilex.open(file.path);
     } catch (e) {
@@ -775,13 +1076,23 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
               tooltip: 'Export Reports',
               icon: const Icon(Icons.more_vert),
               onSelected: (val) {
-                if (val == 'pdf' && !_exportingPdf) _handleExportPdf();
-                if (val == 'xlsx' && !_exportingExcel) _handleExportExcel();
+                if (val == 'pdf_sound' && !_exportingPdf) _handleExportPdf(reportType: 'sound');
+                if (val == 'pdf_vib' && !_exportingPdf) _handleExportPdf(reportType: 'vibration');
+                if (val == 'pdf_all' && !_exportingPdf) _handleExportPdf(reportType: 'all');
+                if (val == 'xlsx_sound' && !_exportingExcel) _handleExportExcel(reportType: 'sound');
+                if (val == 'xlsx_vib' && !_exportingExcel) _handleExportExcel(reportType: 'vibration');
+                if (val == 'xlsx_all' && !_exportingExcel) _handleExportExcel(reportType: 'all');
                 if (val == 'magic_link' && !_sharingMagicLink) _handleShareMagicLink();
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'pdf', child: Row(children: [Icon(Icons.picture_as_pdf, size: 18, color: Colors.tealAccent), SizedBox(width: 8), Text('Export MBPJ PDF')])),
-                PopupMenuItem(value: 'xlsx', child: Row(children: [Icon(Icons.table_view, size: 18, color: Colors.greenAccent), SizedBox(width: 8), Text('Export Excel (.xlsx)')])),
+                PopupMenuItem(value: 'pdf_sound', child: Row(children: [Icon(Icons.volume_up, size: 18, color: Colors.tealAccent), SizedBox(width: 8), Text('PDF: Sound Meter (dBA)')])),
+                PopupMenuItem(value: 'pdf_vib', child: Row(children: [Icon(Icons.vibration, size: 18, color: Colors.amberAccent), SizedBox(width: 8), Text('PDF: Vibration Meter (mm/s)')])),
+                PopupMenuItem(value: 'pdf_all', child: Row(children: [Icon(Icons.picture_as_pdf, size: 18, color: Colors.cyanAccent), SizedBox(width: 8), Text('PDF: Combined Report')])),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 'xlsx_sound', child: Row(children: [Icon(Icons.table_view, size: 18, color: Colors.greenAccent), SizedBox(width: 8), Text('Excel: Sound Meter (dBA)')])),
+                PopupMenuItem(value: 'xlsx_vib', child: Row(children: [Icon(Icons.table_view, size: 18, color: Colors.orangeAccent), SizedBox(width: 8), Text('Excel: Vibration Meter (mm/s)')])),
+                PopupMenuItem(value: 'xlsx_all', child: Row(children: [Icon(Icons.table_view, size: 18, color: Colors.lightGreenAccent), SizedBox(width: 8), Text('Excel: Combined Workbook')])),
+                PopupMenuDivider(),
                 PopupMenuItem(value: 'magic_link', child: Row(children: [Icon(Icons.link, size: 18, color: Colors.cyanAccent), SizedBox(width: 8), Text('Share Client Magic Link')])),
               ],
             ),
@@ -800,6 +1111,16 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
                 },
               ),
             ),
+            IconButton(
+              tooltip: 'Multi-Day Range Report (PDF / Excel)',
+              icon: const Icon(Icons.date_range, color: Color(0xFF38BDF8)),
+              onPressed: _openMultiDayReportDialog,
+            ),
+            IconButton(
+              tooltip: 'Calibration Certificates & Serial Numbers',
+              icon: const Icon(Icons.verified_outlined, color: Color(0xFF2DD4BF)),
+              onPressed: _openCalibrationDialog,
+            ),
             IconButton(tooltip: 'Refresh Site', icon: const Icon(Icons.refresh), onPressed: _reloadSite),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -816,30 +1137,64 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0D9488),
-                  foregroundColor: Colors.white,
+              child: PopupMenuButton<String>(
+                enabled: !_exportingPdf,
+                onSelected: (type) => _handleExportPdf(reportType: type),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'sound', child: Row(children: [Icon(Icons.volume_up, size: 18, color: Color(0xFF2DD4BF)), SizedBox(width: 8), Text('Sound Level PDF (dBA)')])),
+                  PopupMenuItem(value: 'vibration', child: Row(children: [Icon(Icons.vibration, size: 18, color: Color(0xFFFBBF24)), SizedBox(width: 8), Text('Vibration PDF (mm/s)')])),
+                  PopupMenuItem(value: 'all', child: Row(children: [Icon(Icons.picture_as_pdf, size: 18, color: Colors.white70), SizedBox(width: 8), Text('Combined MBPJ PDF')])),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0D9488),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _exportingPdf
+                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.picture_as_pdf, size: 16, color: Colors.white),
+                      const SizedBox(width: 8),
+                      Text(_exportingPdf ? 'Generating...' : 'Export PDF', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.arrow_drop_down, size: 18, color: Colors.white),
+                    ],
+                  ),
                 ),
-                icon: _exportingPdf
-                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.picture_as_pdf, size: 16),
-                label: Text(_exportingPdf ? 'Generating...' : 'Export MBPJ PDF'),
-                onPressed: _exportingPdf ? null : _handleExportPdf,
               ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF15803D),
-                  foregroundColor: Colors.white,
+              child: PopupMenuButton<String>(
+                enabled: !_exportingExcel,
+                onSelected: (type) => _handleExportExcel(reportType: type),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'sound', child: Row(children: [Icon(Icons.volume_up, size: 18, color: Color(0xFF4ADE80)), SizedBox(width: 8), Text('Sound Meter Excel (.xlsx)')])),
+                  PopupMenuItem(value: 'vibration', child: Row(children: [Icon(Icons.vibration, size: 18, color: Color(0xFFFBBF24)), SizedBox(width: 8), Text('Vibration Meter Excel (.xlsx)')])),
+                  PopupMenuItem(value: 'all', child: Row(children: [Icon(Icons.table_view, size: 18, color: Colors.white70), SizedBox(width: 8), Text('Combined Excel Workbook')])),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF15803D),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _exportingExcel
+                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.table_view, size: 16, color: Colors.white),
+                      const SizedBox(width: 8),
+                      Text(_exportingExcel ? 'Exporting...' : 'Export Excel', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.arrow_drop_down, size: 18, color: Colors.white),
+                    ],
+                  ),
                 ),
-                icon: _exportingExcel
-                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.table_view, size: 16),
-                label: Text(_exportingExcel ? 'Exporting...' : 'Export Excel (.xlsx)'),
-                onPressed: _exportingExcel ? null : _handleExportExcel,
               ),
             ),
           ],
