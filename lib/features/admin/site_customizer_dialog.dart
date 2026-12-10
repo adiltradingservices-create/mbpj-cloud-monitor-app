@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -363,9 +363,10 @@ class _SiteCustomizerDialogState extends State<SiteCustomizerDialog> with Single
                                 IconButton(
                                   icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 18),
                                   onPressed: () async {
+                                    final nav = Navigator.of(context);
                                     final h = await _buildHeaders();
                                     await http.delete(Uri.parse('${ApiConfig.baseUrl}/devices/${d['id']}'), headers: h);
-                                    if (mounted) Navigator.pop(context, true);
+                                    if (mounted) nav.pop(true);
                                   },
                                 ),
                               ],

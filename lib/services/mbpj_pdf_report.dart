@@ -36,7 +36,7 @@ class MbpjPdfReportService {
       if (scope == 'sound') {
         return ['${d['date']}', '${d['laeq']}', '${d['l10']}', '${d['l90']}', '${d['lmax']}', '${d['exceedances']}', '${d['samples']}'];
       } else if (scope == 'vibration') {
-        return ['${d['date']}', '${vibLimit.toStringAsFixed(1)}', '${d['peak_vib']}', '${d['exceedances']}', '${d['samples']}'];
+        return ['${d['date']}', vibLimit.toStringAsFixed(1), '${d['peak_vib']}', '${d['exceedances']}', '${d['samples']}'];
       }
       return ['${d['date']}', '${d['laeq']}', '${d['l10']}', '${d['l90']}', '${d['lmax']}', '${d['peak_vib']}', '${d['exceedances']}', '${d['samples']}'];
     }).toList();
@@ -157,7 +157,6 @@ class MbpjPdfReportService {
     final pdf = pw.Document();
     final scope = (data['report_scope'] ?? 'all').toString().toLowerCase();
     final bool includeSound = scope != 'vibration';
-    final bool includeVib = scope != 'sound';
 
     final site = data['site'] as Map<String, dynamic>? ?? {};
     final allDevices = data['devices'] as List<dynamic>? ?? [];

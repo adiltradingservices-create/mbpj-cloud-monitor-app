@@ -29,7 +29,6 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
   StreamSubscription? _sub;
 
   late Map<String, dynamic> _site;
-  bool _isAdmin = false;
   bool _exportingPdf = false;
   bool _exportingExcel = false;
   bool _sharingMagicLink = false;
@@ -46,7 +45,6 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
 
   List<dynamic> _cloudClips = [];
   String? _activeVideoUrl;
-  String _activeVideoTitle = 'Live CCTV Feed';
 
   @override
   void initState() {
@@ -115,7 +113,6 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
   Future<void> _checkRole() async {
     final user = await ApiService.getSavedUser();
     if (mounted && user != null) {
-      setState(() => _isAdmin = user['role'] == 'admin');
     }
   }
 
@@ -127,7 +124,6 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
         final path = d['stream_path'];
         if (path != null && path.toString().isNotEmpty) {
           _activeVideoUrl = '${ApiConfig.hlsBaseUrl}/$path/index.m3u8';
-          _activeVideoTitle = '${d['device_label']} - LIVE';
           _loadCloudClips(path);
         }
       }
@@ -374,7 +370,7 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
                 OutlinedButton.icon(
                   icon: const Icon(Icons.calendar_month, color: Color(0xFF38BDF8)),
                   label: Text(
-                    '${_isoDate(range.start)}  →  ${_isoDate(range.end)} (${range.duration.inDays + 1} days)',
+                    '${_isoDate(range.start)}  â†’  ${_isoDate(range.end)} (${range.duration.inDays + 1} days)',
                     style: const TextStyle(color: Colors.white),
                   ),
                   onPressed: () async {
@@ -509,7 +505,7 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
 
       await SharePlus.instance.share(
         ShareParams(
-          text: '📊 *MBPJ Live Compliance Portal - $siteName*\n'
+          text: 'ðŸ“Š *MBPJ Live Compliance Portal - $siteName*\n'
               'View live Sound (dBA) & Vibration (mm/s) gauges and download 24h CSV reports (valid for 7 days):\n'
               '$url',
           subject: 'MBPJ Compliance Portal - $siteName',
@@ -818,6 +814,7 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
     final videoAndEventsPanel = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // ignore: dead_code
         if (false) ...[
           const SizedBox.shrink(),
           const SizedBox(height: 10),
@@ -832,7 +829,6 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
                   onPressed: () {
                     setState(() {
                       _activeVideoUrl = '${ApiConfig.hlsBaseUrl}/${cam['stream_path']}/index.m3u8';
-                      _activeVideoTitle = '${cam['device_label']} - LIVE';
                       _loadCloudClips(cam['stream_path']);
                     });
                   },
@@ -841,6 +837,7 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
           ),
           const SizedBox(height: 16),
         ],
+        // ignore: dead_code
         if (false) Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -873,8 +870,7 @@ class _SiteDetailScreenState extends State<SiteDetailScreen> {
                       onTap: () {
                         setState(() {
                           _activeVideoUrl = '${ApiConfig.recordingsBaseUrl}${clip['url']}';
-                          _activeVideoTitle = 'ARCHIVE: ${clip['filename']}';
-                        });
+                            });
                       },
                     )),
             ],
